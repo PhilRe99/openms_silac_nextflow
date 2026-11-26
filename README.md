@@ -93,6 +93,12 @@ Already centroided mzML needs no additional picking. mzXML is unsupported.
 Each invocation requires **one compatible SILAC chemistry**; process duplex
 and triplex subsets separately. Chemistry definitions are in
 [assets/silac_chemistry.json](assets/silac_chemistry.json).
+The SDRF must declare the isotope labels of each run as variable modification
+parameters (e.g. `NT=Label:13C(6)15N(2);AC=UNIMOD:259;TA=K;MT=Variable`); they
+are checked against the chemistry file, and a run without them stops. If the
+chemistry is known from another source, `--silac_allow_undeclared_labels true`
+uses the chemistry file unchecked; each run's `sdrf/silac_config_*.json` records
+`chemistry_source` (`sdrf_declared` or `chemistry_file_unchecked`).
 If SDRF fragment tolerance is in ppm, choose and document an explicit
 `--comet_fragment_mass_tolerance VALUE` in **Da**; no automatic conversion is used.
 Precursor tolerance and enzyme come from the SDRF. The enzyme is used by Comet;

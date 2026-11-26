@@ -239,12 +239,18 @@ def map_labels_to_modifications(labels, label_channels, channel_chemistry) -> di
 
     return label_modifications
 
+#SILAC isotope labels the SDRF declares as variable modifications for this run
+def declared_silac_labels(openms_design) -> set:
+    return {mod for mod in split_modifications(openms_design.get("VariableModifications"))
+            if mod in SILAC_LABEL_MODIFICATIONS}
+
 #builds Comet variable and binary modifications
 #generic variable mods use group 0
 #each labelled SILAC channel gets its own non-zero binary group
 #SILAC labels the SDRF lists as variable modifications are searched in their binary group only:
 #an additional group 0 copy would also allow partially labelled peptides
-def build_comet_binary_modifications(openms_design, label_modifications) -> list:
+#without SDRF-declared labels the chemistry file cannot be checked; that is an error unless allowed explicitly
+def build_comet_binary_modifications(openms_design, label_modifications, allow_undeclared=False) -> list:
 
     sdrf_modifications = split_modifications(openms_design.get("VariableModifications"))
     reject_unsupported_labels(sdrf_modifications, "variable")
@@ -255,6 +261,13 @@ def build_comet_binary_modifications(openms_design, label_modifications) -> list
         variable_modifications_silac.extend(label_modifications[key])
 
     declared_labels = {mod for mod in sdrf_modifications if mod in SILAC_LABEL_MODIFICATIONS}
+    if variable_modifications_silac and not declared_labels and not allow_undeclared:
+        raise ValueError(
+            f"The SDRF declares no SILAC isotope labels for this run, so the chemistry file "
+            f"({sorted(set(variable_modifications_silac))}) cannot be checked. Declare the labels as "
+            "modification parameters (MT=variable), or set --silac_allow_undeclared_labels true "
+            "if the chemistry is known from another source."
+        )
     if declared_labels and declared_labels != set(variable_modifications_silac):
         raise ValueError(
             f"The SDRF declares the SILAC labels {sorted(declared_labels)}, but the chemistry file "
@@ -319,6 +332,9 @@ def main(argv=None):
     parser.add_argument("--sdrf", default=None,
                         help="SDRF the design was converted from. Its comment[label] names the channels; "
                              "without it a light/medium duplex is taken for light/heavy.")
+    parser.add_argument("--allow-undeclared-labels", action="store_true",
+                        help="Use the chemistry file for runs whose SDRF declares no SILAC isotope labels "
+                             "(unchecked; recorded as chemistry_source=chemistry_file_unchecked).")
     args = parser.parse_args(argv)
 
     openms_data = args.openms_data
@@ -361,8 +377,11 @@ def main(argv=None):
 
         label_modifications = map_labels_to_modifications(labels, label_channels, channel_chemistry)
 
-        variable_modifications, binary_modifications = build_comet_binary_modifications(openms_design, label_modifications)
+        #fixed labels and unsupported fixed labels are reported before the undeclared-label check
         fixed_modifications = build_fixed_modifications(openms_design)
+        variable_modifications, binary_modifications = build_comet_binary_modifications(
+            openms_design, label_modifications, allow_undeclared=args.allow_undeclared_labels)
+        chemistry_source = "sdrf_declared" if declared_silac_labels(openms_design) else "chemistry_file_unchecked"
         ffm_labels = build_ffm_labels(labels, label_channels, channel_chemistry)
     except ValueError as exc:
         parser.error(f"{Path(raw_data).name}: {exc}")
@@ -381,6 +400,7 @@ def main(argv=None):
         "labels": labels,
         "label_channels": label_channels,
         "label_modifications": label_modifications,
+        "chemistry_source": chemistry_source,
         "fixed_modifications": fixed_modifications,
         "variable_modifications": variable_modifications,
         "binary_modifications": binary_modifications,

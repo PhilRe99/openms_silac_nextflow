@@ -19,6 +19,9 @@ process RESOLVE_SILAC_CONFIG {
     def fragmentArgs = override != null
         ? "--comet-fragment-mass-tolerance='" + override.toString().replace("'", "'\"'\"'") + "'"
         : ''
+    def undeclaredArgs = params.silac_allow_undeclared_labels.toString().toBoolean()
+        ? '--allow-undeclared-labels'
+        : ''
 
     """
     python3 "${projectDir}/bin/resolve_silac_config_experiment.py" \
@@ -28,6 +31,7 @@ process RESOLVE_SILAC_CONFIG {
         "silac_config_${meta.id}.json" \
         "${chemistry}" \
         --sdrf "${sdrf}" \
-        ${fragmentArgs}
+        ${fragmentArgs} \
+        ${undeclaredArgs}
     """
 }
