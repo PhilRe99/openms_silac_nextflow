@@ -15,10 +15,20 @@ process RESOLVE_SILAC_CONFIG {
 
     script:
 
-    def override = fragment_tolerance_options.override
-    def fragmentArgs = override != null
-        ? "--comet-fragment-mass-tolerance='" + override.toString().replace("'", "'\"'\"'") + "'"
-        : ''
+    //explicit Comet fragment settings from params
+    //unset ones derived from SDRF
+    def fragmentOptions = [
+        '--comet-fragment-mass-tolerance': fragment_tolerance_options.override,
+        '--comet-fragment-bin-offset': fragment_tolerance_options.bin_offset
+    ]
+
+    //only pass the options that were set
+    def fragmentArgs = fragmentOptions
+        .findAll { flag, value -> value != null }
+        .collect { flag, value -> "${flag}='" + value.toString().replace("'", "'\"'\"'") + "'" }
+        .join(' ')
+
+    //optional undeclared labels
     def undeclaredArgs = params.silac_allow_undeclared_labels.toString().toBoolean()
         ? '--allow-undeclared-labels'
         : ''

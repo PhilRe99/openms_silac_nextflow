@@ -99,8 +99,40 @@ are checked against the chemistry file, and a run without them stops. If the
 chemistry is known from another source, `--silac_allow_undeclared_labels true`
 uses the chemistry file unchecked; each run's `sdrf/silac_config_*.json` records
 `chemistry_source` (`sdrf_declared` or `chemistry_file_unchecked`).
-If SDRF fragment tolerance is in ppm, choose and document an explicit
-`--comet_fragment_mass_tolerance VALUE` in **Da**; no automatic conversion is used.
+
+**Comet fragment settings.** As in quantms, each run's SDRF
+`comment[fragment mass tolerance]` decides Comet's instrument mode, so the SDRF
+must give a tolerance that matches the analyzer that recorded the MS2 spectra
+(a missing column is read as 20 ppm by sdrf-pipelines; `not available` stops):
+
+| Fragment tolerance (SDRF or override) | `-instrument` | `-fragment_mass_tolerance` | `-fragment_bin_offset` |
+| --- | --- | --- | --- |
+| below 50 ppm | `high_res` | 0.015 Da | 0.0 |
+| 50 ppm or more | `low_res` | 0.50025 Da | 0.4 |
+| 0.05 Da or less | `high_res` | the SDRF value | 0.0 |
+| above 0.05 Da | `low_res` | 0.50025 Da | 0.4 |
+
+Comet's bin is twice `-fragment_mass_tolerance`. Two deviations from quantms:
+- quantms passes a Da tolerance to Comet as given. Here a `low_res` tolerance
+  from the SDRF becomes Comet's 0.50025 Da (a 1.0005 Da bin, matching the
+  spacing of peptide fragment masses): on PXD001963 ion-trap data, the SDRF's
+  0.5 Da as given (a 1.0 Da bin) gave 14 % fewer target PSMs (67,158 vs 78,455).
+- Comet runs without `-force`, so an inconsistent combination of explicit
+  settings stops (CometAdapter needs a bin of at least 0.8 Da with an offset
+  above 0.2 for `low_res`, and at most 0.1 Da with an offset of at most 0.1 for
+  `high_res`).
+
+`--comet_fragment_mass_tolerance` (Da, used as given) replaces the SDRF value for
+every run and so also sets the mode: `0.02` gives `high_res` with offset 0.0,
+`0.50025` gives `low_res` with offset 0.4. There is no `--instrument`: in quantms
+it changes only the mode, which without `-force` makes Comet stop whenever it
+disagrees with the tolerance. `--comet_fragment_bin_offset` overrides the offset.
+Each run's `sdrf/silac_config_*.json` records the result under
+`comet_fragment_settings`.
+A wrong SDRF tolerance gives a wrong mode without a warning: an Orbitrap MS2
+dataset annotated with 0.8 Da is searched as `low_res`. Correct the SDRF or set
+`--comet_fragment_mass_tolerance 0.02`.
+
 Precursor tolerance and enzyme come from the SDRF. The enzyme is used by Comet;
 decoy generation and Percolator assume trypsin.
 `--contaminant_database FILE` adds a contaminant FASTA to the target database
@@ -157,14 +189,15 @@ are in [conf/modules.config](conf/modules.config).
 | `--cpus` | `2` for the main search/quantification processes |
 | `--contaminant_database` | none |
 | `--comet_clip_nterm_methionine` | `true` (enables initiator-Met excision in Comet) |
-| `--comet_fragment_bin_offset` | `0.0` (`0.4` recommended for ion-trap / `--instrument low_res`) |
+| `--comet_fragment_mass_tolerance` / `--comet_fragment_bin_offset` | from the SDRF fragment tolerance (see Comet fragment settings) |
 | `--psm_fdr` / `--protein_level_fdr_cutoff` | `0.01` / `0.01` |
 | `--silac_reference_channel` | `1` (channels numbered from 1) |
 | `--silac_min_ratio_count` | `2` |
 | `--silac_normalize_ratios` | `false` |
 | `--silac_knock_out` / `--silac_requantify` | `true` / `true` |
 | `--silac_join_channels` | `true` |
-| `--silac_max_labelled_aas` | `2` (up to 3 labelled residues per peptide) |
+| `--allowed_missed_cleavages` | `2` (Comet) |
+| `--silac_max_labelled_aas` | `2` (up to 3 labelled residues per peptide; for trypsin keep it equal to `--allowed_missed_cleavages`, which only Comet uses) |
 | `--silac_targeted_quantification` | `true` |
 | `--silac_requantify_min_correlation` | `0.5` |
 | `--silac_requantify_correlation_ratio` | `0.3` |

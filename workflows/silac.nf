@@ -37,7 +37,10 @@ workflow SILAC {
         CREATE_INPUT_CHANNEL.out.openms,
         CREATE_INPUT_CHANNEL.out.experimental_design,
         ch_silac_chemistry,
-        Channel.value([override: params.comet_fragment_mass_tolerance]),
+        Channel.value([
+            override: params.comet_fragment_mass_tolerance,
+            bin_offset: params.comet_fragment_bin_offset
+            ]),
         Channel.value(file(params.input))
     )
 
@@ -49,9 +52,9 @@ workflow SILAC {
             variable_modifications: cfg.variable_modifications,
             binary_modifications: cfg.binary_modifications,
             silac_labels: cfg.ffm_labels,
-            comet_fragment_mass_tolerance: cfg.comet_fragment_mass_tolerance.value,
-            comet_fragment_mass_tolerance_unit: cfg.comet_fragment_mass_tolerance.unit,
-            comet_fragment_mass_tolerance_source: cfg.comet_fragment_mass_tolerance.source
+            comet_instrument: cfg.comet_fragment_settings.instrument,
+            comet_fragment_mass_tolerance: cfg.comet_fragment_settings.fragment_mass_tolerance,
+            comet_fragment_bin_offset: cfg.comet_fragment_settings.fragment_bin_offset
         ]
         tuple(final_meta, mzml)
     }.set { resolved_runs }

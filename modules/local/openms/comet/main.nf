@@ -14,10 +14,7 @@ process COMET {
 
     def args = task.ext.args ?: ''
 
-    def fragmentTolerance = meta.comet_fragment_mass_tolerance
-    def fragmentUnit = meta.comet_fragment_mass_tolerance_unit
-    
-    if (fragmentTolerance == null || fragmentUnit != 'Da' || meta.comet_fragment_mass_tolerance_source == null) {
+    if (meta.comet_instrument == null || meta.comet_fragment_mass_tolerance == null || meta.comet_fragment_bin_offset == null) {
         error "Missing resolved Comet fragment settings for ${meta.id}; run RESOLVE_SILAC_CONFIG first."
     }
 
@@ -43,16 +40,17 @@ process COMET {
         -out "${meta.id}.comet.idparquet" \
         -comet_executable comet.exe \
         -enzyme '${meta.enzyme.toString().replace("'", "'\"'\"'")}' \
-        -fragment_mass_tolerance '${fragmentTolerance}' \
-        -fragment_error_units '${fragmentUnit}' \
+        -instrument '${meta.comet_instrument}' \
+        -fragment_mass_tolerance '${meta.comet_fragment_mass_tolerance}' \
+        -fragment_error_units Da \
+        -fragment_bin_offset '${meta.comet_fragment_bin_offset}' \
         -precursor_mass_tolerance '${meta.precursor_mass_tolerance.toString().replace("'", "'\"'\"'")}' \
         -precursor_error_units '${meta.precursor_mass_tolerance_unit.toString().replace("'", "'\"'\"'")}' \
         -fixed_modifications "\${FIXED_MODS[@]}" \
         -variable_modifications "\${VARIABLE_MODS[@]}" \
         -binary_modifications "\${BINARY_MODS[@]}" \
         -reindex false \
-        -threads ${task.cpus} \
-        -force
+        -threads ${task.cpus}
     """
 
 }
