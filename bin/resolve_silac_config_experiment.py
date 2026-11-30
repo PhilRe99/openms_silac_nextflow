@@ -47,8 +47,8 @@ def finite_number(name, value, minimum):
 
     return number
 
-#ppm < 50 or Da <= 0.05 -> high_res, offset 0.0 (ppm: Comet's 0.015 Da)
-#wider -> low_res,  offset 0.4 (ppm: Comet's 0.50025 Da)
+#ppm < 50 or Da <= 0.05 -> high_res, offset 0.0 (ppm: Comet's 0.015 Da, Da as given)
+#wider -> low_res,  offset 0.4 (SDRF value: Comet's 0.50025 Da; explicit override as given)
 def resolve_comet_fragment_settings(metadata_value, metadata_unit, override=None, bin_offset=None):
 
     #active override takes prio, otherwise sdrf value used

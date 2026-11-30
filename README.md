@@ -13,7 +13,7 @@ quantification produces mzTab and consensusXML, with optional QPX output.
 
 Requirements: Nextflow **25.10.0+**, a compatible Java runtime, and Docker.
 OpenMS is pinned by digest in [nextflow.config](nextflow.config) to a **3.7
-development build**, revision `a5b0f3f` (nightly built November 17, 2026).
+development build**, revision `3e0a899` (nightly built November 27, 2026).
 The current wrapper requires this newer CLI: selecting `842adef` via
 `--openms_container` alone fails because four MS1 options are unsupported there.
 Historical comparisons use the retained
@@ -105,7 +105,7 @@ uses the chemistry file unchecked; each run's `sdrf/silac_config_*.json` records
 must give a tolerance that matches the analyzer that recorded the MS2 spectra
 (a missing column is read as 20 ppm by sdrf-pipelines; `not available` stops):
 
-| Fragment tolerance (SDRF or override) | `-instrument` | `-fragment_mass_tolerance` | `-fragment_bin_offset` |
+| SDRF fragment tolerance | `-instrument` | `-fragment_mass_tolerance` | `-fragment_bin_offset` |
 | --- | --- | --- | --- |
 | below 50 ppm | `high_res` | 0.015 Da | 0.0 |
 | 50 ppm or more | `low_res` | 0.50025 Da | 0.4 |
