@@ -34,33 +34,55 @@ def split_modifications(value) -> list[str]:
 def run_stem(filename):
     return re.sub(r"(?i)\.(raw|mzml)$", "", Path(filename).name)
 
-def resolve_comet_fragment_tolerance(metadata_value, metadata_unit, override=None):
-    """Resolve the Comet Da bin tolerance without changing the input metadata."""
+#check if numbers taken from sdrf are finite=valid
+def finite_number(name, value, minimum):
+
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = math.nan
+
+    if isinstance(value, bool) or not math.isfinite(number) or number < minimum:
+        raise ValueError(f"{name} must be a finite number >= {minimum}; got {value!r}.")
+
+    return number
+
+#ppm < 50 or Da <= 0.05 -> high_res, offset 0.0 (ppm: Comet's 0.015 Da, Da as given)
+#wider -> low_res,  offset 0.4 (SDRF value: Comet's 0.50025 Da; explicit override as given)
+def resolve_comet_fragment_settings(metadata_value, metadata_unit, override=None, bin_offset=None):
+
+    #active override takes prio, otherwise sdrf value used
     value = override if override is not None else metadata_value
     unit = "Da" if override is not None else metadata_unit
     source = "explicit_override" if override is not None else "metadata"
 
-    if unit != "Da":
+    if unit not in ("Da", "ppm"):
         raise ValueError(
-            f"Comet requires fragment tolerance in Da; metadata specifies "
-            f"{metadata_value} {metadata_unit}. Set --comet_fragment_mass_tolerance "
-            "explicitly in Da (ppm has no fixed Da equivalent)."
-        )
-    try:
-        tolerance = float(value)
-    except (TypeError, ValueError):
-        raise ValueError(
-            f"Comet fragment tolerance must be a finite number >= 0.0001 Da; got {value!r}."
-        ) from None
-    if isinstance(value, bool) or not math.isfinite(tolerance) or tolerance < 0.0001:
-        raise ValueError(
-            f"Comet fragment tolerance must be a finite number >= 0.0001 Da; got {value!r}."
+            f"fragment tolerance must be in Da or ppm; metadata specifies {metadata_value} {metadata_unit}."
         )
 
-    return {
-        "value": tolerance,
-        "unit": unit,
+    tolerance = finite_number("fragment tolerance", value, 0.0001)
+
+    #checks unit ppm or Da and sets resolutions high_res = true/false based on tolerance
+    if unit == "ppm":
+        high_res = tolerance < 50
+        tolerance = 0.015 if high_res else 0.50025
+    else:
+        high_res = tolerance <= 0.05
+        #Comet's 1.0005 Da ion-trap bin; SDRF 0.5 Da as given loses 14 % PSMs in one test
+        if not high_res and source == "metadata":
+            tolerance = 0.50025
+
+    if bin_offset is not None:
+        bin_offset = finite_number("fragment bin offset", bin_offset, 0.0)
+
+    return{
+        "instrument": "high_res" if high_res else "low_res",
+        "fragment_mass_tolerance": tolerance,
+        "fragment_bin_offset": (0.0 if high_res else 0.4) if bin_offset is None else bin_offset,
+        "unit": "Da",
         "source": source,
+        "explicit_bin_offset": bin_offset is not None,
         "metadata_value": metadata_value,
         "metadata_unit": metadata_unit,
     }
@@ -239,12 +261,18 @@ def map_labels_to_modifications(labels, label_channels, channel_chemistry) -> di
 
     return label_modifications
 
+#SILAC isotope labels the SDRF declares as variable modifications for this run
+def declared_silac_labels(openms_design) -> set:
+    return {mod for mod in split_modifications(openms_design.get("VariableModifications"))
+            if mod in SILAC_LABEL_MODIFICATIONS}
+
 #builds Comet variable and binary modifications
 #generic variable mods use group 0
 #each labelled SILAC channel gets its own non-zero binary group
 #SILAC labels the SDRF lists as variable modifications are searched in their binary group only:
 #an additional group 0 copy would also allow partially labelled peptides
-def build_comet_binary_modifications(openms_design, label_modifications) -> list:
+#without SDRF-declared labels the chemistry file cannot be checked; that is an error unless allowed explicitly
+def build_comet_binary_modifications(openms_design, label_modifications, allow_undeclared=False) -> list:
 
     sdrf_modifications = split_modifications(openms_design.get("VariableModifications"))
     reject_unsupported_labels(sdrf_modifications, "variable")
@@ -255,6 +283,13 @@ def build_comet_binary_modifications(openms_design, label_modifications) -> list
         variable_modifications_silac.extend(label_modifications[key])
 
     declared_labels = {mod for mod in sdrf_modifications if mod in SILAC_LABEL_MODIFICATIONS}
+    if variable_modifications_silac and not declared_labels and not allow_undeclared:
+        raise ValueError(
+            f"The SDRF declares no SILAC isotope labels for this run, so the chemistry file "
+            f"({sorted(set(variable_modifications_silac))}) cannot be checked. Declare the labels as "
+            "modification parameters (MT=variable), or set --silac_allow_undeclared_labels true "
+            "if the chemistry is known from another source."
+        )
     if declared_labels and declared_labels != set(variable_modifications_silac):
         raise ValueError(
             f"The SDRF declares the SILAC labels {sorted(declared_labels)}, but the chemistry file "
@@ -308,17 +343,17 @@ def build_ffm_labels(labels, label_channels, channel_chemistry) -> str:
     return ffm_labels
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Resolve per-run SILAC and Comet fragment settings.")
+
+    parser = argparse.ArgumentParser(description="Resolve per-run SILAC and Comet fragment settings")
     parser.add_argument("openms_data")
     parser.add_argument("experimental_design")
     parser.add_argument("raw_data")
     parser.add_argument("silac_config")
     parser.add_argument("chemistry_file")
-    parser.add_argument("--comet-fragment-mass-tolerance", default=None,
-                        help="Explicit Comet fragment bin tolerance override, always in Da.")
-    parser.add_argument("--sdrf", default=None,
-                        help="SDRF the design was converted from. Its comment[label] names the channels; "
-                             "without it a light/medium duplex is taken for light/heavy.")
+    parser.add_argument("--comet-fragment-mass-tolerance", default=None)
+    parser.add_argument("--comet-fragment-bin-offset", default=None)
+    parser.add_argument("--sdrf", default=None)
+    parser.add_argument("--allow-undeclared-labels", action="store_true")
     args = parser.parse_args(argv)
 
     openms_data = args.openms_data
@@ -327,17 +362,17 @@ def main(argv=None):
     silac_config = args.silac_config
     chemistry_file = args.chemistry_file
 
-    
     with open(chemistry_file) as handle:
         channel_chemistry = json.load(handle)
 
     openms_design = read_openms_data(openms_data, raw_data)
     
     try:
-        fragment_tolerance = resolve_comet_fragment_tolerance(
+        fragment_settings = resolve_comet_fragment_settings(
             openms_design.get("FragmentMassTolerance"),
             openms_design.get("FragmentMassToleranceUnit"),
             args.comet_fragment_mass_tolerance,
+            args.comet_fragment_bin_offset
         )
     except ValueError as exc:
         parser.error(f"{Path(raw_data).name}: {exc}")
@@ -361,8 +396,11 @@ def main(argv=None):
 
         label_modifications = map_labels_to_modifications(labels, label_channels, channel_chemistry)
 
-        variable_modifications, binary_modifications = build_comet_binary_modifications(openms_design, label_modifications)
+        #fixed labels and unsupported fixed labels are reported before the undeclared-label check
         fixed_modifications = build_fixed_modifications(openms_design)
+        variable_modifications, binary_modifications = build_comet_binary_modifications(
+            openms_design, label_modifications, allow_undeclared=args.allow_undeclared_labels)
+        chemistry_source = "sdrf_declared" if declared_silac_labels(openms_design) else "chemistry_file_unchecked"
         ffm_labels = build_ffm_labels(labels, label_channels, channel_chemistry)
     except ValueError as exc:
         parser.error(f"{Path(raw_data).name}: {exc}")
@@ -381,11 +419,12 @@ def main(argv=None):
         "labels": labels,
         "label_channels": label_channels,
         "label_modifications": label_modifications,
+        "chemistry_source": chemistry_source,
         "fixed_modifications": fixed_modifications,
         "variable_modifications": variable_modifications,
         "binary_modifications": binary_modifications,
         "ffm_labels": ffm_labels,
-        "comet_fragment_mass_tolerance": fragment_tolerance,
+        "comet_fragment_settings": fragment_settings,
     }
 
     with open(silac_config, "w") as f:

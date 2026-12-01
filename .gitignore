@@ -8,11 +8,12 @@ testdata/
 docs/
 tests/
 misc/
-thesis_results/
+thesis/
 bin/legacy/
 investigation*/
 
 nxf-tmp*
+bin/resolve_silac_config_experiment_experimental.py
 
 # Local standalone analysis prototypes
 /bin/export_silac_analysis.py
