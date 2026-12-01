@@ -1,5 +1,4 @@
 include { SDRF_PARSING } from '../../../modules/local/sdrf_parsing/main.nf'
-include { GUNZIP } from '../../../modules/local/gunzip/main.nf'
 
 workflow CREATE_INPUT_CHANNEL {
 
@@ -21,9 +20,7 @@ workflow CREATE_INPUT_CHANNEL {
                 checkIfExists: true
             )
 
-            //x.raw.gz / x.mzML.gz are gunzipped below; checks use the decompressed name
-            def runName = mzml.name.replaceFirst(/(?i)\.gz$/, '')
-            def extension = runName.tokenize('.').last().toLowerCase()
+            def extension = mzml.extension.toLowerCase()
 
             if (!(extension in ['raw', 'mzml'])) {
                 error "Unsupported input format: ${mzml.name}"
@@ -34,7 +31,7 @@ workflow CREATE_INPUT_CHANNEL {
             }
 
             def meta = [
-                id: runName.replaceFirst(/(?i)\.(raw|mzml)$/, ''),
+                id: row.Filename.replaceFirst(/(?i)\.(raw|mzml)$/, ''),
                 acquisition_method: row['Proteomics Data Acquisition Method'],
                 label_type: row.Label,
                 enzyme: row.Enzyme,
@@ -49,15 +46,7 @@ workflow CREATE_INPUT_CHANNEL {
 
             [meta, mzml]
         }
-        .branch { _meta, spectra ->
-            gzipped: spectra.name.toLowerCase().endsWith('.gz')
-            plain: true
-        }
-        .set { ch_inputs }
-
-    GUNZIP(ch_inputs.gzipped)
-
-    ch_runs = ch_inputs.plain.mix(GUNZIP.out.runs)
+        .set { ch_runs }
 
     emit:
     runs = ch_runs

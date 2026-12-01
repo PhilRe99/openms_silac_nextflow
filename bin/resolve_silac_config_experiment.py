@@ -32,11 +32,7 @@ def split_modifications(value) -> list[str]:
     return [mod.strip() for mod in (value or "").split(",") if mod.strip()]
 
 def run_stem(filename):
-    return re.sub(r"(?i)\.(raw|mzml)(\.gz)?$", "", Path(filename).name)
-
-#the workflow passes the gunzipped run (x.raw) while openms.tsv keeps the SDRF name (x.raw.gz)
-def without_gz(filename):
-    return re.sub(r"(?i)\.gz$", "", Path(filename).name)
+    return re.sub(r"(?i)\.(raw|mzml)$", "", Path(filename).name)
 
 #check if numbers taken from sdrf are finite=valid
 def finite_number(name, value, minimum):
@@ -102,7 +98,7 @@ def read_openms_data(openms_data_file, raw_data_file) -> dict:
         reader = csv.DictReader(f, delimiter="\t")
 
         for row in reader:
-            if without_gz(row["Filename"]) == without_gz(filename) and row["Label"] == "SILAC":
+            if row["Filename"] == filename and row["Label"] == "SILAC":
                 design = row
 
     if design is None:
