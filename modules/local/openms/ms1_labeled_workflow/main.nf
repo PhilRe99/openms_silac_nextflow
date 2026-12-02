@@ -1,6 +1,8 @@
 process MS1_LABELED_WORKFLOW {
 
-    container params.openms_container
+    label 'process_high'
+    label 'process_long'
+    label 'openms'
 
     input:
     tuple val(labels), path(mzmls), path(idparquets)

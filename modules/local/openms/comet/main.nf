@@ -1,8 +1,8 @@
 process COMET {
 
     tag "${meta.id}"
-
-    container params.openms_container
+    label 'process_medium'
+    label 'openms'
 
     input: 
     tuple val(meta), path(mzml), path(database)

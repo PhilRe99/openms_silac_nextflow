@@ -1,8 +1,8 @@
 process GENERATE_DECOY_DATABASE {
 
     tag "${fasta.baseName}"
-    
-    container params.openms_container
+    label 'process_single'
+    label 'openms'
 
     input:
     path fasta

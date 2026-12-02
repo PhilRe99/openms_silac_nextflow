@@ -1,6 +1,7 @@
 process RESOLVE_SILAC_CONFIG {
 
     tag "${meta.id}"
+    label 'process_single'
 
     input:
     tuple val(meta), path(mzml)

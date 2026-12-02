@@ -1,8 +1,8 @@
 process PSM_FEATURE_EXTRACTOR {
 
     tag "${meta.id}"
-
-    container params.openms_container
+    label 'process_single'
+    label 'openms'
 
     input:
     tuple val(meta), path(mzml), path(idparquet)

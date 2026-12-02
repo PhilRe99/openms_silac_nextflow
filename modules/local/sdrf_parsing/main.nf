@@ -1,6 +1,7 @@
 process SDRF_PARSING {
      
     tag "${sdrf.simpleName}"
+    label 'process_single'
         
     input:
     path sdrf

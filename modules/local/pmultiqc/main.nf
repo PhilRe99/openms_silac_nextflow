@@ -1,5 +1,7 @@
 process PMULTIQC {
 
+    label 'process_low'
+
     input:
     path 'results/*'
 

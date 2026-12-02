@@ -1,5 +1,7 @@
 process SAVE_SILAC_CHEMISTRY {
 
+    label 'process_single'
+
     input:
     path chemistry
 

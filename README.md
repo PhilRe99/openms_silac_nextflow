@@ -186,7 +186,7 @@ are in [conf/modules.config](conf/modules.config).
 
 | Parameter | Default |
 | --- | --- |
-| `--cpus` | `2` for the main search/quantification processes |
+| `--cpus` | `2`: per-task CPU cap for local runs (labels request up to 12; see Resources) |
 | `--contaminant_database` | none |
 | `--comet_clip_nterm_methionine` | `true` (enables initiator-Met excision in Comet) |
 | `--comet_fragment_mass_tolerance` / `--comet_fragment_bin_offset` | from the SDRF fragment tolerance (see Comet fragment settings) |
@@ -213,9 +213,34 @@ targeted and re-quantified evidence counts that QPX feature tables do not carry.
 Of the QPX outputs, only the protein-group table in `qpx_native/` retains the
 corresponding protein-level counts.
 
-The `low_memory` profile runs one task at a time; it does not cap per-task RAM.
+The `low_memory` profile runs one task at a time.
 The `test_duplex` and `test_triplex` profiles require local fixtures and data
 that are absent from a fresh clone.
+
+### Resources and cluster runs
+
+Processes request CPUs, memory and time through the quantms labels in
+[conf/base.config](conf/base.config) (`process_single` to `process_high`); a
+task killed for memory or time is retried once with doubled requests. Locally,
+`process.resourceLimits` in [nextflow.config](nextflow.config) caps every
+request at `--cpus` CPUs, 12 GB and 24 h, and Docker enforces the memory cap.
+Execution timeline, report and trace are written to `<outdir>/pipeline_info/`.
+
+For SLURM with Apptainer, convert the container bundle to SIFs and use
+the `cluster` profile ([conf/cluster.config](conf/cluster.config)) instead of
+`-profile docker`:
+
+```bash
+nextflow run . -profile cluster \
+    --sif_dir /shared/bundle/sif --slurm_queue <partition> \
+    --input /path/to/study.sdrf.tsv --mzml_dir /path/to/mzml \
+    --database /path/to/targets.fasta --outdir results/study -resume
+```
+
+Set the node limits (`resourceLimits`) and `executor.queueSize` in that file
+for the cluster; pass accounts or other sbatch flags with `--slurm_options`.
+The profile scales the memory of the experiment-wide MS1 step with the number
+of runs (32, 72 or 250 GB, capped by `resourceLimits`).
 
 ## Local analysis and maintenance
 

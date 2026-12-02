@@ -1,8 +1,8 @@
 process OPENMS_PEAK_PICKER {
 
     tag "${meta.id}"
-
-    container params.openms_container
+    label 'process_low'
+    label 'openms'
 
     input:
     tuple val(meta), path(mzml)

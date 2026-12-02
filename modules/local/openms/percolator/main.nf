@@ -1,8 +1,8 @@
 process PERCOLATOR {
 
     tag "${meta.id}"
-
-    container params.openms_container
+    label 'process_low'
+    label 'openms'
 
     input:
     tuple val(meta), path(mzml), path(idparquet)

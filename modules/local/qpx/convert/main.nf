@@ -1,5 +1,7 @@
 process QPX_CONVERT {
 
+    label 'process_low'
+
     input:
     path consensus
     path sdrf
