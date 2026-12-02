@@ -21,6 +21,12 @@ workflow SILAC {
     error 'enable_pmultiqc requires enable_qpx'
     }
 
+    //safeguard for container selection
+    if (workflow.profile.tokenize(',').contains('cluster') &&
+        !(workflow.containerEngine in ['apptainer', 'singularity'])) {
+        error '-profile cluster needs apptainer or singularity (e.g. -profile cluster,apptainer)'
+    }
+
     ch_silac_chemistry = Channel.value(
         file(params.silac_chemistry, checkIfExists: true)
     )

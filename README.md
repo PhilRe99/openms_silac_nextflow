@@ -19,43 +19,26 @@ The current wrapper requires this newer CLI: selecting `842adef` via
 Historical comparisons use the retained
 [old-build configuration overlay](results/end_to_end_comparison_20261104/old.config).
 
-Build the two helper images from the repository root:
+All six images are published and pinned by digest in
+[nextflow.config](nextflow.config): OpenMS, QPX, and the biocontainers images
+for SDRF-pipelines 0.1.7, ThermoRawFileParser 1.4.5, Python 3.11 and pMultiQC
+0.0.48. Nextflow pulls them on first use; no local image builds are needed.
+Override any of them with the matching `--*_container` parameter. Enable
+containers with `-profile docker` (or `apptainer` / `singularity`).
 
-```bash
-docker build -f containers/sdrf-pipelines.Dockerfile \
-    -t openms-silac/sdrf-pipelines:0.1.7-ontology1 containers
+SDRF validation checks the file structure against the `ms-proteomics` template
+and skips ontology-term lookups (`--skip-ontology`), so it needs no network or
+ontology cache.
 
-docker build -f containers/python.Dockerfile \
-    -t openms-silac/python:3.11-procps containers
-```
-
-The SDRF recipe uses the digest-pinned public SDRF-pipelines 0.1.7 image and
-downloads its ontology cache during the build. The parser uses that cache for
-offline ontology validation. Building needs network access; runtime parsing
-does not need it for the validated fixtures. The cache is readable by non-root
-users under `/opt/sdrf-cache`.
-
-Select these helpers with `--sdrf_container` and `--python_container`; their
-defaults are the build tags above. They are local images and must be transferred
-or published before use on another machine. Override the RAW converter image
-with `--thermorawfileparser_container` if needed. Enable containers with
-`-profile docker`.
-
-QPX conversion and pMultiQC reporting are enabled by default. QPX uses the
-public `ghcr.io/bigbio/qpx` image pinned by digest in `--qpx_container` and runs
+QPX conversion is enabled by default. QPX uses the public `ghcr.io/bigbio/qpx`
+image pinned by digest in `--qpx_container` and runs
 `qpxc convert openms-consensus`, the converter quantms uses. The pinned build
 is QPX `main` at `2dadc0e` (published under the `dev` tag); released QPX 1.3.0
 labels SILAC quantities as label-free and drops the heavy/light ratios.
-pMultiQC requires the **locally patched image** selected by
-`--pmultiqc_container` in [nextflow.config](nextflow.config). The helper builds
-above do not provide it. Its default `sha256:…` reference identifies an image
-on the tested Docker daemon, not a published registry image. Follow the local
-[consumer build instructions](containers/CONSUMERS.md) and
-[build manifest](containers/consumer-builds.json), or transfer the verified
-image with Docker save/load. Verify the resulting image ID; a rebuild may
-require selecting the new verified ID through `--pmultiqc_container`. Recipes
-and patches under `containers/` are Git-ignored and must be transferred
-separately when setting up another checkout.
+pMultiQC reporting is off by default: the published pMultiQC 0.0.48 merges the
+SILAC channels of a run in its sample views (light and heavy get identical
+distributions), so those panels are not reliable for SILAC. Enable it with
+`--enable_pmultiqc true` if the run-level panels are useful.
 
 ## Run
 
@@ -156,7 +139,7 @@ OUTDIR/
 │   └── experiment.consensusXML
 ├── qpx/                         # converted QPX dataset, enabled by default
 ├── qpx_native/                  # OpenMS's own QPX tables, with QPX
-└── pmultiqc/                    # enabled by default
+└── pmultiqc/                    # with --enable_pmultiqc true
     ├── *.html
     └── *_data/
 ```
@@ -176,8 +159,8 @@ and file-recognition patterns; no quantms logo is staged. Its title also
 determines the HTML/data basename in the tested MultiQC version. Report plots
 summarize the available evidence; they do not establish native-ratio accuracy.
 
-Use `--enable_pmultiqc false` for QPX without reporting. To disable both stages,
-pass `--enable_qpx false --enable_pmultiqc false`. Reporting requires QPX.
+Reporting is off by default and requires QPX. Use `--enable_qpx false` to skip
+both stages.
 Intermediate mzML and idparquet bundles stay in `work/`. Keep `work/` and
 `.nextflow/` to reuse completed tasks with `-resume`.
 
@@ -204,7 +187,7 @@ are in [conf/modules.config](conf/modules.config).
 | `--silac_id_mz_reference` | `peptide` |
 | `--silac_match_between_runs` | `false` |
 | `--openms_peakpicking` | `false` |
-| `--enable_qpx` / `--enable_pmultiqc` | `true` / `true` |
+| `--enable_qpx` / `--enable_pmultiqc` | `true` / `false` |
 
 Targeted quantification is on by default; it extracts identified peptides
 without a detected multiplet. Disable it with
@@ -226,21 +209,34 @@ task killed for memory or time is retried once with doubled requests. Locally,
 request at `--cpus` CPUs, 12 GB and 24 h, and Docker enforces the memory cap.
 Execution timeline, report and trace are written to `<outdir>/pipeline_info/`.
 
-For SLURM with Apptainer, convert the container bundle to SIFs and use
-the `cluster` profile ([conf/cluster.config](conf/cluster.config)) instead of
-`-profile docker`:
+The engine profiles `docker`, `singularity` and `apptainer` follow quantms.
+For SLURM, combine the `cluster`
+profile ([conf/cluster.config](conf/cluster.config), adapted from quantms's
+`pride_codon_slurm.config`) with `apptainer` or `singularity`:
 
 ```bash
-nextflow run . -profile cluster \
-    --sif_dir /shared/bundle/sif --slurm_queue <partition> \
+nextflow run . -profile cluster,apptainer \
+    --slurm_queue <partition> \
     --input /path/to/study.sdrf.tsv --mzml_dir /path/to/mzml \
     --database /path/to/targets.fasta --outdir results/study -resume
 ```
 
-Set the node limits (`resourceLimits`) and `executor.queueSize` in that file
-for the cluster; pass accounts or other sbatch flags with `--slurm_options`.
-The profile scales the memory of the experiment-wide MS1 step with the number
-of runs (32, 72 or 250 GB, capped by `resourceLimits`).
+Use `cluster,singularity` where only Singularity is installed; `-profile cluster`
+without one of these engines stops before submitting jobs. Nextflow pulls
+the published images once on the node running Nextflow; set
+`NXF_APPTAINER_CACHEDIR` (or `NXF_SINGULARITY_CACHEDIR`) to shared storage so
+jobs reuse the converted images. Pass accounts or other sbatch flags with
+`--slurm_options='--account=<project>'`. Use the `=` form: Nextflow drops a
+single value that starts with `--` when it is given as a separate argument.
+
+`resourceLimits`, `executor.queueSize` and `executor.submitRateLimit` in that
+file are placeholders: set them to the target cluster's node limits and policy.
+As in quantms, the experiment-wide MS1 step requests 72 GB and 12 CPUs below
+200 runs and 250 GB and 24 CPUs from 200 runs, scaled by the attempt number.
+Failed tasks are retried up to three times for the exit codes quantms retries on
+the PRIDE cluster, except exit 1 (usually a deterministic tool error); other
+errors let running jobs finish so `-resume` can reuse them. Every request is capped by `resourceLimits`, so a retry beyond the
+node size gets no more memory.
 
 ## Local analysis and maintenance
 

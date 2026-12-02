@@ -15,9 +15,7 @@ process SDRF_PARSING {
     def extensionArgs = params.convert_raw.toString().toBoolean() ? '--extension_convert raw:mzML' : ''
 
     """
-    export XDG_CACHE_HOME=/opt/sdrf-cache
-
-    parse_sdrf validate-sdrf   --sdrf_file "$sdrf"   --template ms-proteomics --use_ols_cache_only
+    parse_sdrf validate-sdrf   --sdrf_file "$sdrf"   --template ms-proteomics --skip-ontology
 
     mkdir -p metadata
     cp "${sdrf}" "metadata/${sdrf.name}"
